@@ -19,7 +19,7 @@ NOW_PROMPT = "heshan.now()"
 NOW_COMMENT = "shipping Imanya Fancy Goods &amp; Year 3"
 
 PORTFOLIO_URL = "https://my-project-01-three.vercel.app"
-LINKEDIN_URL = "https://www.linkedin.com/in/heshan-menikge"
+LINKEDIN_URL = "https://www.linkedin.com/in/heshan-menikge-9310a4319"
 EMAIL_URL = "mailto:heshankanishka831@gmail.com"
 GITHUB_URL = f"https://github.com/{USERNAME}"
 
