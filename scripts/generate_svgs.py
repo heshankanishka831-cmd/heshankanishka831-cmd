@@ -84,16 +84,18 @@ LANG_COLORS = [
     "#334155",  # other
 ]
 
-HEADERS = {
+BASE_HEADERS = {
     "User-Agent": f"profile-readme-generator/{USERNAME}",
-    "Accept": "application/vnd.github+json",
 }
-if os.environ.get("GITHUB_TOKEN"):
-    HEADERS["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
 
 
 def http_get(url: str) -> str:
-    req = urllib.request.Request(url, headers=HEADERS)
+    headers = dict(BASE_HEADERS)
+    if "api.github.com" in url:
+        headers["Accept"] = "application/vnd.github+json"
+        if os.environ.get("GITHUB_TOKEN"):
+            headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=25) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
@@ -404,7 +406,7 @@ def generate_hero_wide(contrib):
   <path d="{line_d}" fill="none" stroke="#5be6c8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" filter="url(#glowLine)"/>
 
   <text x="472" y="324" class="mono" font-size="10.2" fill="#5c6773">52 weeks · square-root scale</text>
-  <text x="840" y="324" text-anchor="end" class="mono" font-size="10.2" fill="#5c6773">updated daily</text>
+  <text x="840" y="324" text-anchor="end" class="mono" font-size="10.2" fill="#5c6773">updated every 6h</text>
 
   <!-- Prompt bar -->
   <rect x="20" y="352" width="{w-40}" height="38" rx="8" fill="#060a0f" stroke="#1b222c" stroke-width="1"/>
@@ -456,7 +458,7 @@ def generate_hero_mobile(contrib):
   <path d="{area_d}" fill="url(#areaGradM)"/>
   <path d="{line_d}" fill="none" stroke="#5be6c8" stroke-width="2" stroke-linejoin="round"/>
   <text x="36" y="488" class="mono" font-size="9.5" fill="#5c6773">52 weeks · sqrt scale</text>
-  <text x="{w-36}" y="488" text-anchor="end" class="mono" font-size="9.5" fill="#5c6773">updated daily</text>
+  <text x="{w-36}" y="488" text-anchor="end" class="mono" font-size="9.5" fill="#5c6773">updated every 6h</text>
 
   <rect x="16" y="508" width="{w-32}" height="36" rx="8" fill="#060a0f" stroke="#1b222c" stroke-width="1"/>
   <text x="32" y="530" class="mono" font-size="11.5" fill="#e6edf3">&gt; {NOW_PROMPT} <tspan fill="#5c6672"># Kandy, SL</tspan></text>
@@ -734,7 +736,7 @@ def generate_icons(icons_dir):
             f.write(content)
 
 
-def generate_projects_md(repos):
+def generate_projects_md(repos, updated_label, version_tag):
     priority = [
         "Imanya-fancy-goods",
         "My-project-05",
@@ -766,14 +768,14 @@ def generate_projects_md(repos):
 
     table = "\n".join(rows)
     return f"""<picture>
-  <source media="(max-width: 700px)" srcset="hero.svg" />
-  <img src="hero-wide.svg" width="100%" alt="{DISPLAY_NAME}: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Rippling ASCII surface plot beside weekly GitHub contributions." />
+  <source media="(max-width: 700px)" srcset="hero.svg?v={version_tag}" />
+  <img src="hero-wide.svg?v={version_tag}" width="100%" alt="{DISPLAY_NAME}: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Rippling ASCII surface plot beside weekly GitHub contributions." />
 </picture>
 
 <a href="https://github.com/{USERNAME}?tab=repositories">
 <picture>
-  <source media="(max-width: 700px)" srcset="stats.svg" />
-  <img src="stats-wide.svg" width="100%" alt="Contributions in the last year, top languages across public repositories, and current streak" />
+  <source media="(max-width: 700px)" srcset="stats.svg?v={version_tag}" />
+  <img src="stats-wide.svg?v={version_tag}" width="100%" alt="Contributions in the last year, top languages across public repositories, and current streak" />
 </picture>
 </a>
 
@@ -796,11 +798,17 @@ def generate_projects_md(repos):
 {table}
 
 </details>
+
+<p align="right"><sub>Last refreshed: {updated_label}</sub></p>
 """
 
 
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    now_utc = datetime.now(timezone.utc)
+    updated_label = now_utc.strftime("%b %d, %Y · %H:%M UTC")
+    version_tag = int(now_utc.timestamp())
+
     print(f"Fetching GitHub data for {USERNAME}...")
     repos, lang_totals = fetch_repos_and_languages()
     contrib = fetch_contributions()
@@ -821,9 +829,9 @@ def main():
         f.write(generate_stats_mobile(contrib, repos, lang_totals))
     generate_icons(os.path.join(root, "icons"))
     with open(os.path.join(root, "README.md"), "w", encoding="utf-8") as f:
-        f.write(generate_projects_md(repos))
+        f.write(generate_projects_md(repos, updated_label, version_tag))
 
-    print("All SVGs, icons, and README.md generated successfully!")
+    print(f"All SVGs, icons, and README.md generated successfully ({updated_label})!")
 
 
 if __name__ == "__main__":

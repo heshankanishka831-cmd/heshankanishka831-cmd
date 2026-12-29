@@ -1,12 +1,12 @@
 <picture>
-  <source media="(max-width: 700px)" srcset="hero.svg" />
-  <img src="hero-wide.svg" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Rippling ASCII surface plot beside weekly GitHub contributions." />
+  <source media="(max-width: 700px)" srcset="hero.svg?v=1798562268" />
+  <img src="hero-wide.svg?v=1798562268" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Rippling ASCII surface plot beside weekly GitHub contributions." />
 </picture>
 
 <a href="https://github.com/heshankanishka831-cmd?tab=repositories">
 <picture>
-  <source media="(max-width: 700px)" srcset="stats.svg" />
-  <img src="stats-wide.svg" width="100%" alt="Contributions in the last year, top languages across public repositories, and current streak" />
+  <source media="(max-width: 700px)" srcset="stats.svg?v=1798562268" />
+  <img src="stats-wide.svg?v=1798562268" width="100%" alt="Contributions in the last year, top languages across public repositories, and current streak" />
 </picture>
 </a>
 
@@ -36,3 +36,5 @@
 | **Interactive Quiz App** | Lightweight browser quiz with instant scoring | `JavaScript · HTML · CSS` | [Code](https://github.com/heshankanishka831-cmd/-My-project-03) · [Live](https://my-project-03-eta.vercel.app) |
 
 </details>
+
+<p align="right"><sub>Last refreshed: Dec 29, 2026 · 16:37 UTC</sub></p>
