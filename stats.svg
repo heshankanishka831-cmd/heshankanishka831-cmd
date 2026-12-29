@@ -10,7 +10,7 @@
   <rect x="16" y="16" width="428" height="212" rx="9" fill="#0b0f14" stroke="#1f2733" stroke-width="1"/>
   <text x="36" y="42" class="mono" font-size="10" fill="#707b87" letter-spacing="1.4">CONTRIBUTIONS</text>
   <text x="424" y="42" text-anchor="end" class="mono" font-size="10" fill="#4f5966">01</text>
-  <text x="36" y="86" class="mono" font-size="36" font-weight="700" fill="#f0f6fc">197</text>
+  <text x="36" y="86" class="mono" font-size="36" font-weight="700" fill="#f0f6fc">199</text>
   <text x="36" y="106" class="mono" font-size="10.5" fill="#6f7b87">last 365 days · 35 active</text>
   <rect x="38.00" y="182.00" width="5.58" height="4.00" rx="1" fill="#224b57"/>
   <rect x="45.38" y="174.52" width="5.58" height="11.48" rx="1" fill="#275d65"/>
@@ -63,7 +63,7 @@
   <rect x="392.46" y="171.07" width="5.58" height="14.93" rx="1" fill="#296369"/>
   <rect x="399.85" y="172.22" width="5.58" height="13.78" rx="1" fill="#296168"/>
   <rect x="407.23" y="182.00" width="5.58" height="4.00" rx="1" fill="#234f5a"/>
-  <rect x="414.62" y="168.78" width="5.58" height="17.22" rx="1" fill="#2a676c"/>
+  <rect x="414.62" y="166.48" width="5.58" height="19.52" rx="1" fill="#2c6b6f"/>
   <text x="36" y="210" class="mono" font-size="10" fill="#525d69">52 weeks</text>
   <text x="424" y="210" text-anchor="end" class="mono" font-size="10" fill="#52e0bf">peak 54/wk</text>
 
@@ -72,28 +72,28 @@
   <text x="36" y="268" class="mono" font-size="10" fill="#707b87" letter-spacing="1.4">LANGUAGES</text>
   <text x="424" y="268" text-anchor="end" class="mono" font-size="10" fill="#4f5966">02</text>
   <circle cx="120" cy="360" r="46" fill="none" stroke="#161f29" stroke-width="10.5"/>
-  <circle cx="120" cy="360" r="46" fill="none" stroke="#6ee7c8" stroke-width="10.5" stroke-dasharray="158.07 130.96" stroke-dashoffset="-0.00" transform="rotate(-90 120 360)"/>
-  <circle cx="120" cy="360" r="46" fill="none" stroke="#38bdf8" stroke-width="10.5" stroke-dasharray="108.97 180.06" stroke-dashoffset="-160.07" transform="rotate(-90 120 360)"/>
-  <circle cx="120" cy="360" r="46" fill="none" stroke="#818cf8" stroke-width="10.5" stroke-dasharray="7.34 281.69" stroke-dashoffset="-271.03" transform="rotate(-90 120 360)"/>
-  <circle cx="120" cy="360" r="46" fill="none" stroke="#64748b" stroke-width="10.5" stroke-dasharray="5.24 283.79" stroke-dashoffset="-280.37" transform="rotate(-90 120 360)"/>
-  <circle cx="120" cy="360" r="46" fill="none" stroke="#475569" stroke-width="10.5" stroke-dasharray="0.00 289.03" stroke-dashoffset="-287.61" transform="rotate(-90 120 360)"/>
-  <text x="120" y="361" text-anchor="middle" class="mono" font-size="17" font-weight="700" fill="#f0f6fc">55%</text>
+  <circle cx="120" cy="360" r="46" fill="none" stroke="#6ee7c8" stroke-width="10.5" stroke-dasharray="75.28 213.75" stroke-dashoffset="-0.00" transform="rotate(-90 120 360)"/>
+  <circle cx="120" cy="360" r="46" fill="none" stroke="#38bdf8" stroke-width="10.5" stroke-dasharray="67.14 221.88" stroke-dashoffset="-77.28" transform="rotate(-90 120 360)"/>
+  <circle cx="120" cy="360" r="46" fill="none" stroke="#818cf8" stroke-width="10.5" stroke-dasharray="53.17 235.85" stroke-dashoffset="-146.42" transform="rotate(-90 120 360)"/>
+  <circle cx="120" cy="360" r="46" fill="none" stroke="#64748b" stroke-width="10.5" stroke-dasharray="51.58 237.45" stroke-dashoffset="-201.60" transform="rotate(-90 120 360)"/>
+  <circle cx="120" cy="360" r="46" fill="none" stroke="#475569" stroke-width="10.5" stroke-dasharray="31.85 257.17" stroke-dashoffset="-255.17" transform="rotate(-90 120 360)"/>
+  <text x="120" y="361" text-anchor="middle" class="mono" font-size="17" font-weight="700" fill="#f0f6fc">27%</text>
   <text x="120" y="377" text-anchor="middle" class="mono" font-size="9.5" fill="#7d8895">typescript</text>
   <rect x="206" y="322" width="8" height="8" rx="2" fill="#6ee7c8"/>
   <text x="222" y="330" class="mono" font-size="11.5" fill="#d0d7de">TypeScript</text>
-  <text x="418" y="330" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">55%</text>
+  <text x="418" y="330" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">27%</text>
   <rect x="206" y="342" width="8" height="8" rx="2" fill="#38bdf8"/>
-  <text x="222" y="350" class="mono" font-size="11.5" fill="#d0d7de">Go</text>
-  <text x="418" y="350" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">38%</text>
+  <text x="222" y="350" class="mono" font-size="11.5" fill="#d0d7de">Java</text>
+  <text x="418" y="350" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">24%</text>
   <rect x="206" y="362" width="8" height="8" rx="2" fill="#818cf8"/>
-  <text x="222" y="370" class="mono" font-size="11.5" fill="#d0d7de">HTML</text>
-  <text x="418" y="370" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">3%</text>
+  <text x="222" y="370" class="mono" font-size="11.5" fill="#d0d7de">JavaScript</text>
+  <text x="418" y="370" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">19%</text>
   <rect x="206" y="382" width="8" height="8" rx="2" fill="#64748b"/>
-  <text x="222" y="390" class="mono" font-size="11.5" fill="#d0d7de">CSS</text>
-  <text x="418" y="390" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">3%</text>
+  <text x="222" y="390" class="mono" font-size="11.5" fill="#d0d7de">Go</text>
+  <text x="418" y="390" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">18%</text>
   <rect x="206" y="402" width="8" height="8" rx="2" fill="#475569"/>
   <text x="222" y="410" class="mono" font-size="11.5" fill="#d0d7de">other</text>
-  <text x="418" y="410" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">1%</text>
+  <text x="418" y="410" text-anchor="end" class="mono" font-size="11.5" fill="#f0f6fc">12%</text>
   <text x="36" y="436" class="mono" font-size="10" fill="#525d69">8 public repos</text>
 
   <!-- Card 03 -->

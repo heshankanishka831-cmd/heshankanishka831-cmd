@@ -1,18 +1,18 @@
 <picture>
-  <source media="(max-width: 700px)" srcset="hero.svg?v=1798562268" />
-  <img src="hero-wide.svg?v=1798562268" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Rippling ASCII surface plot beside weekly GitHub contributions." />
+  <source media="(max-width: 700px)" srcset="hero.svg?v=1798562968" />
+  <img src="hero-wide.svg?v=1798562968" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Rippling ASCII surface plot beside weekly GitHub contributions." />
 </picture>
 
 <a href="https://github.com/heshankanishka831-cmd?tab=repositories">
 <picture>
-  <source media="(max-width: 700px)" srcset="stats.svg?v=1798562268" />
-  <img src="stats-wide.svg?v=1798562268" width="100%" alt="Contributions in the last year, top languages across public repositories, and current streak" />
+  <source media="(max-width: 700px)" srcset="stats.svg?v=1798562968" />
+  <img src="stats-wide.svg?v=1798562968" width="100%" alt="Contributions in the last year, top languages across public repositories, and current streak" />
 </picture>
 </a>
 
 <p align="center">
   <a href="https://my-project-01-three.vercel.app"><img src="icons/web.svg" width="44" alt="Portfolio" /></a>
-  <a href="https://www.linkedin.com/in/heshan-menikge"><img src="icons/linkedin.svg" width="44" alt="LinkedIn" /></a>
+  <a href="https://www.linkedin.com/in/heshan-menikge-9310a4319"><img src="icons/linkedin.svg" width="44" alt="LinkedIn" /></a>
   <a href="mailto:heshankanishka831@gmail.com"><img src="icons/mail.svg" width="44" alt="Email" /></a>
   <a href="https://github.com/heshankanishka831-cmd"><img src="icons/github.svg" width="44" alt="GitHub" /></a>
 </p>
@@ -37,4 +37,4 @@
 
 </details>
 
-<p align="right"><sub>Last refreshed: Dec 29, 2026 · 16:37 UTC</sub></p>
+<p align="right"><sub>Last refreshed: Dec 29, 2026 · 16:49 UTC</sub></p>
