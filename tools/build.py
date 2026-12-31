@@ -284,85 +284,167 @@ def typed_line(x, y, s, size, begin, cps=30):
     )
 
 
-# ---------------------------------------------------------------- left ASCII emblem
+# ---------------------------------------------------------------- left 3D ASCII wave
 
-def ascii_emblem(cx, top_y, fs=9.5, begin=0.25):
-    """Monochrome shaded 3D ribbon/HM-inspired ASCII art card for the left terminal column."""
-    rows = [
-        "    ..::::---====+++****###",
-        "   ::---===+++***####@@@@@@",
-        "  :--==+++***###@@@%%%#**++",
-        "  -==++***##@@@%%##*+==-::.",
-        "  =+**###@@@%%#*+=-::..    ",
-        "  +*###@@@%%#*+=::.        ",
-        "  *##@@@%%%##*+==--::..    ",
-        "  ##@@@%%%####***+++==--::.",
-        "  #@@@%%%###*****+++===---:",
-        "  @@@%%%###*++===++***####@",
-        "  @@%%%##*+=-::..::-=+*###@",
-        "  @%%%#*+=-:.       .:-+*#@",
-        "  %%%#*+=:.     ..::-=+*##@",
-        "  %%#*+=-::..::-==++***##@@",
-        "  %#*++===--===+++***###@@@",
-        "  #*+++======+++***###@@@%*",
-        "   +++====++++***###@@@%#+-",
-        "    .::---==+++**##@@%#=-. ",
-    ]
-    cw = fs * CH
-    lh = fs * 1.18
-    total_w = len(rows[0]) * cw
-    x0 = cx - total_w / 2
-    out = [f'<g font-size="{fs}" font-family="{MONO}">']
-    for r, line in enumerate(rows):
-        body = line.rstrip()
-        if not body.strip():
-            continue
-        lead = len(body) - len(body.lstrip())
-        trimmed = body.lstrip()
-        # Subtle vertical monochrome shade gradient matching the reference terminal card
-        shade = 0.96 - (r / len(rows)) * 0.22
-        c_val = int(235 * shade)
-        color = f"rgb({c_val},{c_val},{c_val})"
-        ry = top_y + (r + 1) * lh
-        start = begin + r * 0.03
-        out.append(
-            f'<g opacity="0"><text x="{x0 + lead * cw:.1f}" y="{ry:.1f}" fill="{color}" '
-            f'xml:space="preserve">{html.escape(trimmed)}</text>'
-            f'<animate attributeName="opacity" to="1" begin="{start:.2f}s" dur="0.35s" fill="freeze"/></g>'
+WAVE_RAMP = " .,:-=+*#%@"
+WAVE_PEAK = 1.65
+WAVE_LOOP = 28
+
+
+def _wave_surface(x, y, t):
+    return (
+        0.92 * math.sin(0.82 * x + t)
+        + 0.72 * math.cos(0.68 * y - t)
+        + 0.42 * math.sin(0.55 * (x + y) + 1.8 * t)
+    ) * 1.65 * math.exp(-(x * x + y * y) / 56)
+
+
+def _wave_project(t, n, yaw=0.60, pitch=0.62, span=6.8):
+    cy, sy_ = math.cos(yaw), math.sin(yaw)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    lx, ly, lz = -0.45, 0.35, 0.82
+    ll = math.sqrt(lx * lx + ly * ly + lz * lz)
+    lx, ly, lz = lx / ll, ly / ll, lz / ll
+    dist, eps = 21.0, 1e-3
+    for i in range(n):
+        x = -span + 2 * span * i / (n - 1)
+        for j in range(n):
+            y = -span + 2 * span * j / (n - 1)
+            if x * x + y * y > span * span:
+                continue
+            z = _wave_surface(x, y, t)
+            fx = (_wave_surface(x + eps, y, t) - _wave_surface(x - eps, y, t)) / (2 * eps)
+            fy = (_wave_surface(x, y + eps, t) - _wave_surface(x, y - eps, t)) / (2 * eps)
+            x1 = x * cy - y * sy_
+            y1 = x * sy_ + y * cy
+            dep = y1 * cp - z * sp + dist
+            nl = math.sqrt(fx * fx + fy * fy + 1)
+            lum = (-fx * lx - fy * ly + lz) / nl
+            lum = max(0.0, min(1.0, lum * 0.82 + (z + 3) * 0.05))
+            yield x1 / dep, (z * cp + y1 * sp) / dep, dep, z, lum
+
+
+def _wave_fit(cols, rows, aspect):
+    xs, ys = [], []
+    for i in range(0, WAVE_LOOP, 2):
+        for sx, sy, *_ in _wave_project(i * 2 * math.pi / WAVE_LOOP, 44):
+            xs.append(sx)
+            ys.append(sy)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    scale = min((cols - 2) / (x1 - x0), (rows - 1) / ((y1 - y0) * aspect))
+    ou = (cols - (x1 - x0) * scale) / 2 - x0 * scale
+    ov = (rows - (y1 - y0) * scale * aspect) / 2 + y1 * scale * aspect
+    return scale, ou, ov, aspect
+
+
+def _wave_render(t, cols, rows, fitted):
+    scale, ou, ov, aspect = fitted
+    depth = [[1e9] * cols for _ in range(rows)]
+    out = [[" "] * cols for _ in range(rows)]
+    hgt = [[0.0] * cols for _ in range(rows)]
+    for sx, sy, dep, z, lum in _wave_project(t, 160):
+        u = int(ou + sx * scale)
+        v = int(ov - sy * scale * aspect)
+        if 0 <= u < cols and 0 <= v < rows and dep < depth[v][u]:
+            depth[v][u] = dep
+            out[v][u] = WAVE_RAMP[1 + int(lum * (len(WAVE_RAMP) - 2))]
+            hgt[v][u] = z
+    return out, hgt
+
+
+def ascii_surface(cx, top_y, cols=54, rows=19, fs=9.2, begin=0.2):
+    """Crisp, centered 3D rippling ASCII surface in monochrome silver with ember peaks."""
+    cw, lh = fs * CH, fs * 1.06
+    width = cols * cw
+    x0 = cx - width / 2
+    fitted = _wave_fit(cols, rows, CH / 1.06)
+    chars, hgt = _wave_render(0.85, cols, rows, fitted)
+    filled = [r for r in range(rows) if "".join(chars[r]).strip()]
+    first, last = filled[0], filled[-1]
+    mid_y = top_y + rows * lh / 2
+
+    def row_text(line, ry):
+        body = line.strip()
+        if not body:
+            return ""
+        lead = len(line) - len(line.lstrip())
+        return (
+            f'<text x="{x0 + lead * cw:.1f}" y="{ry:.1f}" '
+            f'textLength="{len(body) * cw:.1f}" '
+            f'xml:space="preserve">{html.escape(body)}</text>'
         )
-    out.append("</g>")
-    return "".join(out)
+
+    steps = 16
+    wave_dur = 4.6
+    out = []
+    for r in filled:
+        ry = top_y + (r + 1) * lh
+        lo = "".join(" " if hgt[r][k] > WAVE_PEAK else c for k, c in enumerate(chars[r]))
+        hi = "".join(c if hgt[r][k] > WAVE_PEAK else " " for k, c in enumerate(chars[r]))
+        d = (r - first) / max(last - first, 1)
+        opacity = 1.0 - d * 0.42
+        phase = r * 0.44
+        amp = 2.0 + 1.4 * math.sin(r * 0.22)
+        vals = ";".join(f"0 {amp * math.sin(2 * math.pi * k / steps + phase):.2f}" for k in range(steps + 1))
+        start = begin + abs(ry - mid_y) / (rows * lh) * 0.7
+        out.append(
+            f'<g opacity="0" transform="translate(0 {mid_y - ry:.1f})">'
+            f'<animate attributeName="opacity" to="{opacity:.2f}" begin="{start:.2f}s" dur="0.45s" fill="freeze"/>'
+            f'<animateTransform attributeName="transform" type="translate" to="0 0" begin="{start:.2f}s" '
+            f'dur="0.95s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.16 1 0.3 1"/>'
+            f'<g><animateTransform attributeName="transform" type="translate" values="{vals}" '
+            f'dur="{wave_dur}s" begin="{begin + 1.2:.2f}s" repeatCount="indefinite"/>'
+            f'<g fill="url(#asciiFlow)">{row_text(lo, ry)}</g>'
+            f'<g fill="{EMBER_LIGHT}">{row_text(hi, ry)}</g></g></g>'
+        )
+
+    defs = (
+        f'<linearGradient id="asciiFlow" x1="{x0:.0f}" y1="0" x2="{x0 + width:.0f}" y2="0" '
+        f'gradientUnits="userSpaceOnUse" spreadMethod="repeat">'
+        f'<stop offset="0" stop-color="#5c6570"/>'
+        f'<stop offset="0.28" stop-color="#a8b3be"/>'
+        f'<stop offset="0.5" stop-color="#f0f3f6"/>'
+        f'<stop offset="0.72" stop-color="#a8b3be"/>'
+        f'<stop offset="1" stop-color="#5c6570"/>'
+        f'<animateTransform attributeName="gradientTransform" type="translate" from="0 0" '
+        f'to="{width:.0f} 0" dur="6.5s" begin="{begin:.2f}s" repeatCount="indefinite"/>'
+        f'</linearGradient>'
+    )
+    return defs, f'<g font-size="{fs}" font-family="{MONO}">{"".join(out)}</g>'
 
 
-def tech_strip(x, y):
-    """Row of 6 crisp minimal monochrome stack glyphs (TS, React, Go, Java, DB, Git)."""
+def tech_strip_centered(cx, y):
+    """Centered row of 6 crisp minimal monochrome stack glyphs (TS, React, Term, DB, Git, Hex)."""
     glyphs = [
-        # TypeScript box
-        '<rect x="1" y="1" width="12" height="12" rx="2" fill="none" stroke="{c}" stroke-width="1.2"/>'
-        '<text x="7" y="10.2" font-size="6.4" font-weight="700" fill="{c}" text-anchor="middle" font-family="sans-serif">TS</text>',
+        # TypeScript
+        '<rect x="1.2" y="1.2" width="11.6" height="11.6" rx="2" fill="none" stroke="{c}" stroke-width="1.15"/>'
+        '<path d="M3.6 5.2 H7.2 M5.4 5.2 V9.8 M10.6 5.8 C10.6 5.1 9.8 4.9 9.1 5.1 C8.3 5.3 8.2 6.4 9.2 6.8 C10.3 7.2 10.6 8.3 9.7 9.1 C8.9 9.7 8.0 9.4 7.8 8.7" fill="none" stroke="{c}" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/>',
         # React atom
-        '<circle cx="7" cy="7" r="1.4" fill="{c}"/>'
-        '<ellipse cx="7" cy="7" rx="6" ry="2.4" fill="none" stroke="{c}" stroke-width="1"/>'
-        '<ellipse cx="7" cy="7" rx="6" ry="2.4" transform="rotate(60 7 7)" fill="none" stroke="{c}" stroke-width="1"/>'
-        '<ellipse cx="7" cy="7" rx="6" ry="2.4" transform="rotate(-60 7 7)" fill="none" stroke="{c}" stroke-width="1"/>',
+        '<circle cx="7" cy="7" r="1.2" fill="{c}"/>'
+        '<ellipse cx="7" cy="7" rx="5.8" ry="2.2" fill="none" stroke="{c}" stroke-width="1.0"/>'
+        '<ellipse cx="7" cy="7" rx="5.8" ry="2.2" transform="rotate(60 7 7)" fill="none" stroke="{c}" stroke-width="1.0"/>'
+        '<ellipse cx="7" cy="7" rx="5.8" ry="2.2" transform="rotate(-60 7 7)" fill="none" stroke="{c}" stroke-width="1.0"/>',
         # Terminal / Backend
-        '<rect x="1" y="2" width="12" height="10" rx="1.8" fill="none" stroke="{c}" stroke-width="1.2"/>'
-        '<path d="M3.8 5.2 L6 7 L3.8 8.8 M7.2 8.8 H10.2" fill="none" stroke="{c}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>',
+        '<rect x="1.2" y="2" width="11.6" height="10" rx="1.8" fill="none" stroke="{c}" stroke-width="1.15"/>'
+        '<path d="M3.8 5.2 L5.9 7 L3.8 8.8 M7.2 8.8 H10.1" fill="none" stroke="{c}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>',
         # Database layers
-        '<ellipse cx="7" cy="3.5" rx="4.8" ry="1.8" fill="none" stroke="{c}" stroke-width="1.1"/>'
-        '<path d="M2.2 3.5 V7 C2.2 8 4.4 8.8 7 8.8 C9.6 8.8 11.8 8 11.8 7 V3.5 M2.2 7 V10.5 C2.2 11.5 4.4 12.3 7 12.3 C9.6 12.3 11.8 11.5 11.8 10.5 V7" fill="none" stroke="{c}" stroke-width="1.1"/>',
+        '<ellipse cx="7" cy="3.6" rx="4.6" ry="1.7" fill="none" stroke="{c}" stroke-width="1.05"/>'
+        '<path d="M2.4 3.6 V7 C2.4 8 4.5 8.8 7 8.8 C9.5 8.8 11.6 8 11.6 7 V3.6 M2.4 7 V10.4 C2.4 11.4 4.5 12.2 7 12.2 C9.5 12.2 11.6 11.4 11.6 10.4 V7" fill="none" stroke="{c}" stroke-width="1.05"/>',
         # Git branch
-        '<circle cx="4" cy="3.5" r="1.4" fill="none" stroke="{c}" stroke-width="1.2"/>'
-        '<circle cx="4" cy="10.5" r="1.4" fill="none" stroke="{c}" stroke-width="1.2"/>'
-        '<circle cx="10" cy="5.5" r="1.4" fill="none" stroke="{c}" stroke-width="1.2"/>'
-        '<path d="M4 4.9 V9.1 M10 6.9 C10 8.8 7.2 9.4 5.3 10" fill="none" stroke="{c}" stroke-width="1.2"/>',
+        '<circle cx="4.2" cy="3.6" r="1.35" fill="none" stroke="{c}" stroke-width="1.15"/>'
+        '<circle cx="4.2" cy="10.4" r="1.35" fill="none" stroke="{c}" stroke-width="1.15"/>'
+        '<circle cx="9.8" cy="5.5" r="1.35" fill="none" stroke="{c}" stroke-width="1.15"/>'
+        '<path d="M4.2 5.0 V9.0 M9.8 6.9 C9.8 8.7 7.2 9.4 5.5 10.0" fill="none" stroke="{c}" stroke-width="1.15"/>',
         # Go / Cloud hexagon
-        '<path d="M7 1.2 L12.2 4.1 V9.9 L7 12.8 L1.8 9.9 V4.1 Z" fill="none" stroke="{c}" stroke-width="1.15"/>'
-        '<circle cx="7" cy="7" r="1.8" fill="none" stroke="{c}" stroke-width="1.15"/>',
+        '<path d="M7 1.3 L12.0 4.2 V9.8 L7 12.7 L2.0 9.8 V4.2 Z" fill="none" stroke="{c}" stroke-width="1.1"/>'
+        '<circle cx="7" cy="7" r="1.7" fill="none" stroke="{c}" stroke-width="1.1"/>',
     ]
+    step = 26
+    total_w = (len(glyphs) - 1) * step + 14
+    x0 = cx - total_w / 2
     out = []
     for i, g in enumerate(glyphs):
-        out.append(f'<g transform="translate({x + i * 24:.1f} {y:.1f})">{g.format(c=MUTED)}</g>')
+        out.append(f'<g transform="translate({x0 + i * step:.1f} {y:.1f})">{g.format(c=MUTED)}</g>')
     return "".join(out)
 
 
@@ -372,26 +454,29 @@ def hero(days, narrow=False):
     total = sum(v for _, v in days)
     if narrow:
         w = 720
-        px, py, pw, ph = 20, 56, 680, 520
+        px, py, pw, ph = 20, 56, 680, 538
         wave_w, wave_h = 620, 112
-        wave_x, wave_y = px + 30, 422
-        prompt_y = 594
-        h = 668
+        wave_x, wave_y = px + 30, 438
+        prompt_y = 612
+        h = 686
+        art_defs, art_svg = ascii_surface(w / 2, 74, cols=62, rows=19, fs=9.5, begin=0.2)
     else:
         w = 1060
-        px, py, pw, ph = 20, 56, 1020, 294
-        wave_w, wave_h = 584, 112
-        wave_x, wave_y = 420, 186
-        prompt_y = 368
-        h = 440
+        px, py, pw, ph = 20, 56, 1020, 306
+        wave_w, wave_h = 584, 110
+        wave_x, wave_y = 420, 204
+        prompt_y = 380
+        h = 452
+        art_defs, art_svg = ascii_surface(200, 82, cols=56, rows=19, fs=9.1, begin=0.2)
 
     wave_inner = fetch_timeline_wave(wave_w, wave_h, days)
 
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" font-family="{MONO}">',
+        f"<defs>{art_defs}</defs>",
         f'<rect x="0.5" y="0.5" width="{w-1}" height="{h-1}" rx="12" fill="{OUTER_BG}" stroke="{BORDER}"/>',
     ]
-    # Window chrome (subtle monochrome mac dots + centered path)
+    # Window chrome (subtle monochrome dots + centered path)
     for i in range(3):
         out.append(f'<circle cx="{26 + i * 22}" cy="24" r="6" fill="#2d333b"/>')
     out.append(text(w / 2, 28.5, f"~/{USER}", DIM, 13, anchor="middle"))
@@ -405,21 +490,21 @@ def hero(days, narrow=False):
     out.append(text(px + 27, py + 4.5, legend_text, MUTED, 13))
 
     if narrow:
-        # Top: ASCII emblem + label + icons
-        out.append(ascii_emblem(w / 2, 74, fs=9.2, begin=0.2))
-        out.append(rise(text(px + 30, 290, IDENTITY["art_label"], WHITE, 12.5, 600), 0.7))
-        out.append(rise(tech_strip(px + 30, 300), 0.85))
+        # Top: Centered rippling 3D ASCII surface + label + icons
+        out.append(art_svg)
+        out.append(rise(text(w / 2, 290, IDENTITY["art_label"], WHITE, 12.5, 600, anchor="middle"), 0.7))
+        out.append(rise(tech_strip_centered(w / 2, 302), 0.85))
         # Divider
-        out.append(f'<line x1="{px+24}" y1="326" x2="{px+pw-24}" y2="326" stroke="{BORDER_SUBTLE}"/>')
+        out.append(f'<line x1="{px+24}" y1="334" x2="{px+pw-24}" y2="334" stroke="{BORDER_SUBTLE}"/>')
         # About
-        out.append(rise(text(px + 30, 352, "About", WHITE, 14, 700), 0.4))
+        out.append(rise(text(px + 30, 360, "About", WHITE, 14, 700), 0.4))
         for i, line in enumerate(IDENTITY["about"][:2]):
-            out.append(rise(text(px + 30, 374 + i * 20, html.escape(line), TEXT, 12.5), 0.52 + i * 0.1))
+            out.append(rise(text(px + 30, 382 + i * 20, html.escape(line), TEXT, 12.5), 0.52 + i * 0.1))
         # Timeline header
         out.append(
             rise(
-                text(wave_x, 412, "Timeline", WHITE, 14, 700)
-                + text(wave_x + wave_w, 412, f"{total:,} contributions", MUTED, 12.5, anchor="end"),
+                text(wave_x, 426, "Timeline", WHITE, 14, 700)
+                + text(wave_x + wave_w, 426, f"{total:,} contributions", MUTED, 12.5, anchor="end"),
                 0.7,
             )
         )
@@ -439,23 +524,25 @@ def hero(days, narrow=False):
             )
         )
     else:
-        # Left column: ASCII emblem + label + icons
-        left_cx = 198
-        out.append(ascii_emblem(left_cx, 76, fs=9.3, begin=0.2))
-        out.append(rise(text(58, 304, IDENTITY["art_label"], WHITE, 12, 600), 0.7))
-        out.append(rise(tech_strip(58, 314), 0.85))
+        # Left column: Centered rippling 3D ASCII surface + label + icons
+        left_cx = 200
+        out.append(art_svg)
+        out.append(rise(text(left_cx, 304, IDENTITY["art_label"], WHITE, 12, 600, anchor="middle"), 0.7))
+        out.append(rise(tech_strip_centered(left_cx, 316), 0.85))
         # Vertical divider
         out.append(f'<line x1="382" y1="{py+26}" x2="382" y2="{py+ph-26}" stroke="{BORDER_SUBTLE}"/>')
         # Right column: About
         rx = wave_x
         out.append(rise(text(rx, 92, "About", WHITE, 15, 700), 0.35))
         for i, line in enumerate(IDENTITY["about"]):
-            out.append(rise(text(rx, 116 + i * 20, html.escape(line), TEXT, 13), 0.45 + i * 0.1))
+            out.append(rise(text(rx, 115 + i * 19, html.escape(line), TEXT, 12.8), 0.45 + i * 0.1))
+        # Subtle divider separating About and Timeline
+        out.append(f'<line x1="{rx}" y1="168" x2="{rx + wave_w}" y2="168" stroke="{BORDER_SUBTLE}"/>')
         # Right column: Timeline header
         out.append(
             rise(
-                text(rx, 174, "Timeline", WHITE, 15, 700)
-                + text(rx + wave_w, 174, f"{total:,} contributions", MUTED, 13, anchor="end"),
+                text(rx, 192, "Timeline", WHITE, 15, 700)
+                + text(rx + wave_w, 192, f"{total:,} contributions", MUTED, 13, anchor="end"),
                 0.7,
             )
         )
@@ -469,8 +556,8 @@ def hero(days, narrow=False):
         # Caption row beneath wave
         out.append(
             rise(
-                text(rx, wave_y + wave_h + 24, "drawn by Timeline &#8599;", DIM, 11.5)
-                + text(rx + wave_w, wave_y + wave_h + 24, IDENTITY["caption_right"], DIM, 11.5, anchor="end"),
+                text(rx, wave_y + wave_h + 23, "drawn by Timeline &#8599;", DIM, 11.5)
+                + text(rx + wave_w, wave_y + wave_h + 23, IDENTITY["caption_right"], DIM, 11.5, anchor="end"),
                 1.0,
             )
         )
