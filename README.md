@@ -1,20 +1,22 @@
+<a href="https://timeline-readme.vercel.app">
 <picture>
-  <source media="(max-width: 700px)" srcset="hero.svg?v=1798705277" />
-  <img src="hero-wide.svg?v=1798705277" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. A rippling ASCII surface plot sits beside a chart of weekly GitHub contributions." />
+  <source media="(max-width: 700px)" srcset="hero.svg?v=1798711852" />
+  <img src="hero-wide.svg?v=1798711852" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Contributions wave drawn by Timeline sits beside About in a dark terminal window." />
 </picture>
+</a>
 
 <a href="https://github.com/heshankanishka831-cmd?tab=repositories">
 <picture>
-  <source media="(max-width: 700px)" srcset="stats.svg?v=1798705277" />
-  <img src="stats-wide.svg?v=1798705277" width="100%" alt="Contributions in the last year, top languages across public repos, and current streak" />
+  <source media="(max-width: 700px)" srcset="stats.svg?v=1798711852" />
+  <img src="stats-wide.svg?v=1798711852" width="100%" alt="GitHub contributions, top languages, and current streak" />
 </picture>
 </a>
 
 <p align="center">
-  <a href="https://my-project-01-three.vercel.app"><img src="icons/web.svg?v=1798705277" width="52" alt="Portfolio" /></a>
-  <a href="https://www.linkedin.com/in/heshan-menikge-9310a4319"><img src="icons/linkedin.svg?v=1798705277" width="52" alt="LinkedIn" /></a>
-  <a href="mailto:heshankanishka831@gmail.com"><img src="icons/mail.svg?v=1798705277" width="52" alt="Email" /></a>
-  <a href="https://github.com/heshankanishka831-cmd"><img src="icons/github.svg?v=1798705277" width="52" alt="GitHub" /></a>
+  <a href="https://my-project-01-three.vercel.app"><img src="icons/web.svg?v=1798711852" width="46" alt="Portfolio" /></a>
+  <a href="https://www.linkedin.com/in/heshan-menikge-9310a4319"><img src="icons/linkedin.svg?v=1798711852" width="46" alt="LinkedIn" /></a>
+  <a href="mailto:heshankanishka831@gmail.com"><img src="icons/mail.svg?v=1798711852" width="46" alt="Email" /></a>
+  <a href="https://github.com/heshankanishka831-cmd"><img src="icons/github.svg?v=1798711852" width="46" alt="GitHub" /></a>
 </p>
 
 <br />
@@ -37,4 +39,4 @@
 
 </details>
 
-<p align="right"><sub>Last refreshed: Dec 31, 2026 · 08:21 UTC</sub></p>
+<p align="right"><sub>Last refreshed: Dec 31, 2026 · 10:10 UTC</sub></p>

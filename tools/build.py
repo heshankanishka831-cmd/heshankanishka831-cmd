@@ -1,14 +1,15 @@
-"""Build the animated profile SVGs.
+"""Build the animated GitHub profile dashboard SVGs and README.
 
-Adapted from https://github.com/Dippy2003/Dippy2003 for Heshan Menikge:
-  hero-wide.svg / hero.svg    terminal window: rippling ASCII surface, about, a contribution
-                              timeline that draws itself, and a prompt that types itself
-  icons/*.svg                 animated link buttons
-  stats-wide.svg / stats.svg  three cards: contributions (odometer + bars), languages
-                              (ring that draws itself), streak (heatmap that fills in)
-  README.md                   cache-busting ?v= query strings and refresh timestamp
+Generates:
+  hero-wide.svg / hero.svg    dark terminal window with monochrome ASCII art on the left,
+                              About + live Timeline contribution wave (from timeline-readme.vercel.app)
+                              embedded in a side panel on the right, and a typing prompt bar
+  stats-wide.svg / stats.svg  three ember-themed activity cards: Contributions (pixel grid),
+                              Languages (byte-weighted ring), and Streak (pixel flame + bars)
+  icons/*.svg                 minimal animated dark link buttons
+  README.md                   responsive <picture> embeds, clickable Timeline link, icons & projects
 
-Standard library only. Set GITHUB_TOKEN to raise the API rate limit (the workflow does).
+Standard library only. Set GITHUB_TOKEN to raise the GitHub API rate limit.
 Run: python tools/build.py
 """
 
@@ -25,11 +26,29 @@ from pathlib import Path
 USER = "heshankanishka831-cmd"
 ROOT = Path(__file__).resolve().parent.parent
 
-BG, PANEL, LINE = "#05070A", "#0a0e14", "#1b222c"
-DIM, MID, TEXT, WHITE = "#6b7685", "#3a4656", "#c9d1d9", "#f2f5f8"
-ACC, ACC2, ACC3 = "#5eead4", "#38bdf8", "#818cf8"  # mint, sky, indigo
+# Dark terminal + Timeline ember palette
+OUTER_BG = "#0b0d10"
+PANEL_BG = "#06080b"
+WAVE_BG = "#02070a"
+BORDER = "#242931"
+BORDER_SUBTLE = "#1a1f26"
+TEXT = "#d0d7de"
+WHITE = "#f0f3f6"
+MUTED = "#8b949e"
+DIM = "#5c6570"
+
+# Ember shades matching timeline-readme.vercel.app
+EMBER = "#ff6a3d"
+EMBER_LIGHT = "#ff9a58"
+EMBER_PEACH = "#ffd0ae"
+EMBER_MID = "#b84423"
+EMBER_DARK = "#592214"
+EMBER_CELL = "#15191f"
+
+LANG_COLORS = [EMBER, EMBER_LIGHT, "#e5b887", "#6e7681", "#3b424d"]
+
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
-CH = 0.602  # monospace advance per px of font size
+CH = 0.602  # approximate monospace glyph advance per px of font size
 
 IDENTITY = {
     "name": "Heshan Menikge",
@@ -38,7 +57,8 @@ IDENTITY = {
         "BSc (Hons) Information Technology, SLIIT.",
         "Building web, backend & mobile apps.",
     ],
-    "stack": "typescript · java · go · react",
+    "art_label": "Full-stack · Kandy, LK",
+    "caption_right": "yes, that's me surfing on my contributions",
     "prompt": 'heshan.now()  # "shipping Imanya Fancy Goods & Year 3"',
 }
 
@@ -109,13 +129,13 @@ PROJECTS = [
 ]
 
 
-def get(url, api=False):
+def get(url, api=False, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": f"profile-builder/{USER}"})
     token = os.environ.get("GITHUB_TOKEN")
     if api and token:
         req.add_header("Accept", "application/vnd.github+json")
         req.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", errors="replace")
 
 
@@ -167,9 +187,51 @@ def repos_and_languages():
     return repo_list, lang_totals
 
 
+def fetch_timeline_wave(width, height, days):
+    """Fetch the self-contained animated wave SVG from timeline-readme.vercel.app.
+
+    Inlining it inside a nested <svg> keeps the live animation working on GitHub
+    (where external image references inside SVGs are blocked by camo) while
+    confining the wave cleanly to the right-side Timeline panel.
+    """
+    url = f"https://timeline-readme.vercel.app/api/timeline?user={USER}&width={width}&height={height}"
+    try:
+        raw = get(url, timeout=30).strip()
+        if raw.startswith("<svg") and raw.endswith("</svg>") and "data:image/png;base64," in raw:
+            # Replace opening <svg ...> attributes so it positions cleanly inside parent SVG
+            inner = re.sub(r"^<svg\b[^>]*>", "", raw, count=1)
+            inner = inner[:-6]  # strip trailing </svg>
+            # Ensure XML-safe ampersands in title/text if any
+            return inner
+    except Exception as exc:
+        print(f"warn: timeline-readme fetch failed ({exc}), using fallback ember wave")
+    return fallback_wave(width, height, days)
+
+
+def fallback_wave(width, height, days):
+    """Fallback static ember pixel wave if timeline-readme.vercel.app is unreachable."""
+    tail = days[-364:]
+    weeks = [sum(v for _, v in tail[i : i + 7]) for i in range(0, 364, 7)]
+    top = max(weeks) or 1
+    cols = len(weeks)
+    cell = 4
+    step_x = width / cols
+    rows = height // cell
+    parts = [f'<rect width="{width}" height="{height}" fill="{WAVE_BG}"/>']
+    for i, wv in enumerate(weeks):
+        h_rows = max(1, int(round(math.sqrt(wv / top) * (rows - 4))))
+        x = i * step_x + (step_x - cell) / 2
+        for r in range(h_rows):
+            y = height - (r + 1) * cell - 2
+            ratio = r / max(h_rows - 1, 1)
+            col = EMBER_PEACH if ratio > 0.9 else EMBER_LIGHT if ratio > 0.65 else EMBER if ratio > 0.35 else EMBER_MID
+            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell-1}" height="{cell-1}" fill="{col}"/>')
+    return "".join(parts)
+
+
 def current_streak(values):
     vals = list(values)
-    if vals and vals[-1] == 0:  # today isn't over yet
+    if vals and vals[-1] == 0:
         vals = vals[:-1]
     n = 0
     for v in reversed(vals):
@@ -195,8 +257,7 @@ def text(x, y, s, fill=TEXT, size=13, weight=None, anchor=None, extra=""):
     return f'<text x="{x:.1f}" y="{y:.1f}" fill="{fill}" font-size="{size}"{a}{extra}>{s}</text>'
 
 
-def rise(inner, begin, dy=10, dur=0.6):
-    """Fade in while sliding up."""
+def rise(inner, begin, dy=8, dur=0.55):
     return (
         f'<g opacity="0" transform="translate(0 {dy})">{inner}'
         f'<animate attributeName="opacity" to="1" begin="{begin:.2f}s" dur="{dur}s" fill="freeze"/>'
@@ -205,205 +266,7 @@ def rise(inner, begin, dy=10, dur=0.6):
     )
 
 
-def open_svg(w, h, defs=""):
-    return [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" font-family="{MONO}">',
-        f"<defs>{defs}</defs>",
-        f'<rect x="0.5" y="0.5" width="{w-1}" height="{h-1}" rx="10" fill="{BG}" stroke="{LINE}"/>',
-    ]
-
-
-# ---------------------------------------------------------------- ascii surface
-
-RAMP = " .,:-=+*#%@"
-PEAK = 1.75  # height above which characters turn mint
-LOOP = 32  # frames sampled when fitting the surface into its box
-
-
-def surface(x, y, t):
-    return (
-        0.95 * math.sin(0.85 * x + t)
-        + 0.75 * math.cos(0.65 * y - t)
-        + 0.45 * math.sin(0.55 * (x + y) + 2 * t)
-    ) * 1.7 * math.exp(-(x * x + y * y) / 60)
-
-
-def project(t, amp, n, yaw=0.62, pitch=0.62, span=7.0):
-    """Sample the surface on a round patch, yield (sx, sy, depth, height, light) per point."""
-    cy, sy_ = math.cos(yaw), math.sin(yaw)
-    cp, sp = math.cos(pitch), math.sin(pitch)
-    lx, ly, lz = -0.45, 0.35, 0.82
-    ll = math.sqrt(lx * lx + ly * ly + lz * lz)
-    lx, ly, lz = lx / ll, ly / ll, lz / ll
-    D, e = 22.0, 1e-3
-    for i in range(n):
-        x = -span + 2 * span * i / (n - 1)
-        for j in range(n):
-            y = -span + 2 * span * j / (n - 1)
-            if x * x + y * y > span * span:
-                continue
-            z = amp * surface(x, y, t)
-            fx = amp * (surface(x + e, y, t) - surface(x - e, y, t)) / (2 * e)
-            fy = amp * (surface(x, y + e, t) - surface(x, y - e, t)) / (2 * e)
-            x1 = x * cy - y * sy_
-            y1 = x * sy_ + y * cy
-            dep = y1 * cp - z * sp + D
-            nl = math.sqrt(fx * fx + fy * fy + 1)
-            lum = (-fx * lx - fy * ly + lz) / nl
-            lum = max(0.0, min(1.0, lum * 0.8 + (z + 3) * 0.05))
-            yield x1 / dep, (z * cp + y1 * sp) / dep, dep, z, lum
-
-
-def fit(cols, rows, aspect):
-    """Scale and offset that keep every frame of the loop inside the grid, centred."""
-    xs, ys = [], []
-    for i in range(0, LOOP, 2):
-        for sx, sy, *_ in project(i * 2 * math.pi / LOOP, 1.0, 50):
-            xs.append(sx)
-            ys.append(sy)
-    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-    scale = min((cols - 2) / (x1 - x0), (rows - 1) / ((y1 - y0) * aspect))
-    ou = (cols - (x1 - x0) * scale) / 2 - x0 * scale
-    ov = (rows - (y1 - y0) * scale * aspect) / 2 + y1 * scale * aspect
-    return scale, ou, ov, aspect
-
-
-def render(t, amp, cols, rows, fitted):
-    """Shade one frame of the surface into rows of characters. Returns (chars, height) grids."""
-    scale, ou, ov, aspect = fitted
-    depth = [[1e9] * cols for _ in range(rows)]
-    out = [[" "] * cols for _ in range(rows)]
-    hgt = [[0.0] * cols for _ in range(rows)]
-    for sx, sy, dep, z, lum in project(t, amp, 180):
-        u = int(ou + sx * scale)
-        v = int(ov - sy * scale * aspect)
-        if 0 <= u < cols and 0 <= v < rows and dep < depth[v][u]:
-            depth[v][u] = dep
-            out[v][u] = RAMP[1 + int(lum * (len(RAMP) - 2))]
-            hgt[v][u] = z
-    return out, hgt
-
-
-def ascii_wave(x, y, cols, rows, fs, begin):
-    """The surface drawn once, then moved with smooth transforms only.
-
-    On load each row unfolds from the middle line into place. After that every row
-    bobs on a sine wave with its own phase, so ripples run across the surface, while
-    the colours flow sideways through it. No frame swapping, so it stays smooth.
-    """
-    cw, lh = fs * CH, fs * 1.02
-    width = cols * cw
-    fitted = fit(cols, rows, CH / 1.02)
-    chars, hgt = render(0.9, 1.0, cols, rows, fitted)
-    mid = y + rows * lh / 2
-    filled = [r for r in range(rows) if "".join(chars[r]).strip()]
-    first, last = filled[0], filled[-1]
-
-    def row_text(line, ry):
-        body = line.strip()
-        if not body:
-            return ""
-        lead = len(line) - len(line.lstrip())
-        return (
-            f'<text x="{x + lead*cw:.1f}" y="{ry:.1f}" textLength="{len(body)*cw:.1f}" '
-            f'xml:space="preserve">{html.escape(body)}</text>'
-        )
-
-    steps = 16
-    wave_dur = 4.8
-    out = []
-    for r in filled:
-        ry = y + (r + 1) * lh
-        lo = "".join(" " if hgt[r][k] > PEAK else c for k, c in enumerate(chars[r]))
-        hi = "".join(c if hgt[r][k] > PEAK else " " for k, c in enumerate(chars[r]))
-        depth = (r - first) / max(last - first, 1)  # 0 = far edge, 1 = near edge
-        opacity = 1 - depth * 0.45
-        phase = r * 0.42
-        amp = 2.2 + 1.6 * math.sin(r * 0.21)
-        vals = ";".join(f"0 {amp * math.sin(2*math.pi*k/steps + phase):.2f}" for k in range(steps + 1))
-        start = begin + abs(ry - mid) / (rows * lh) * 0.9
-        out.append(
-            # outer group: unfold from the middle line on load
-            f'<g opacity="0" transform="translate(0 {mid - ry:.1f})">'
-            f'<animate attributeName="opacity" to="{opacity:.2f}" begin="{start:.2f}s" dur="0.5s" fill="freeze"/>'
-            f'<animateTransform attributeName="transform" type="translate" to="0 0" begin="{start:.2f}s" '
-            f'dur="1.1s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.16 1 0.3 1"/>'
-            # inner group: the endless ripple
-            f'<g><animateTransform attributeName="transform" type="translate" values="{vals}" '
-            f'dur="{wave_dur}s" begin="{begin + 1.4:.2f}s" repeatCount="indefinite"/>'
-            f'<g fill="url(#flow)">{row_text(lo, ry)}</g><g fill="{ACC}">{row_text(hi, ry)}</g></g></g>'
-        )
-    defs = (
-        f'<linearGradient id="flow" x1="{x:.0f}" y1="0" x2="{x + width:.0f}" y2="0" gradientUnits="userSpaceOnUse" spreadMethod="repeat">'
-        f'<stop offset="0" stop-color="{ACC3}"/><stop offset="0.3" stop-color="{ACC2}"/>'
-        f'<stop offset="0.5" stop-color="#7dd3c0"/><stop offset="0.7" stop-color="{ACC2}"/>'
-        f'<stop offset="1" stop-color="{ACC3}"/>'
-        f'<animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="{width:.0f} 0" '
-        f'dur="7s" begin="{begin:.2f}s" repeatCount="indefinite"/></linearGradient>'
-    )
-    return defs, f'<g font-size="{fs}">{"".join(out)}</g>'
-
-
-def smooth_path(pts):
-    """Catmull-Rom through the points, as cubic Bezier segments."""
-    d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}"
-    for i in range(len(pts) - 1):
-        p0, p1, p2 = pts[max(i - 1, 0)], pts[i], pts[i + 1]
-        p3 = pts[min(i + 2, len(pts) - 1)]
-        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
-        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
-        d += f" C{c1[0]:.1f},{c1[1]:.1f} {c2[0]:.1f},{c2[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}"
-    return d
-
-
-def timeline(x, y, w, h, days, t0):
-    """Weekly contributions as a smooth area chart that draws itself left to right."""
-    tail = days[-364:]
-    weeks = [sum(v for _, v in tail[i:i + 7]) for i in range(0, 364, 7)]
-    # light smoothing for the line; the peak label still uses the raw weeks
-    sm = [(weeks[max(i - 1, 0)] + 2 * weeks[i] + weeks[min(i + 1, len(weeks) - 1)]) / 4 for i in range(len(weeks))]
-    top = max(sm) or 1
-    pad = 12
-    # square-root scale so quiet weeks still show some shape next to the peak
-    pts = [
-        (
-            x + pad + i * (w - 2 * pad) / (len(weeks) - 1),
-            y + h - pad - math.sqrt(v / top) * (h - 2 * pad),
-        )
-        for i, v in enumerate(sm)
-    ]
-    line = smooth_path(pts)
-    area = line + f" L{pts[-1][0]:.1f},{y+h-pad} L{pts[0][0]:.1f},{y+h-pad} Z"
-    peak = max(range(len(weeks)), key=weeks.__getitem__)
-    px, py = pts[peak]
-    g = [
-        f'<linearGradient id="ar" x1="0" y1="{y}" x2="0" y2="{y+h}" gradientUnits="userSpaceOnUse">'
-        f'<stop offset="0" stop-color="{ACC}" stop-opacity="0.35"/><stop offset="1" stop-color="{ACC}" stop-opacity="0"/></linearGradient>',
-        f'<clipPath id="rv"><rect x="{x}" y="{y}" width="0" height="{h}">'
-        f'<animate attributeName="width" to="{w}" begin="{t0:.2f}s" dur="2s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.4 0 0.2 1"/></rect></clipPath>',
-        f'<rect x="{x+0.5}" y="{y+0.5}" width="{w-1}" height="{h-1}" rx="6" fill="{BG}" stroke="{LINE}"/>',
-    ]
-    for k in range(1, 4):  # faint guide lines
-        gy = y + pad + k * (h - 2 * pad) / 4
-        g.append(f'<line x1="{x+pad}" y1="{gy:.1f}" x2="{x+w-pad}" y2="{gy:.1f}" stroke="{LINE}" stroke-dasharray="2 4"/>')
-    g.append(
-        f'<g clip-path="url(#rv)"><path d="{area}" fill="url(#ar)"/>'
-        f'<path d="{line}" fill="none" stroke="{ACC}" stroke-width="1.8" stroke-linejoin="round"/></g>'
-    )
-    g.append(
-        f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.5" fill="{ACC}" opacity="0">'
-        f'<animate attributeName="opacity" to="1" begin="{t0 + 2:.2f}s" dur="0.3s" fill="freeze"/></circle>'
-        f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4" fill="none" stroke="{ACC}" opacity="0">'
-        f'<animate attributeName="r" values="4;13" dur="2s" begin="{t0 + 2.1:.2f}s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.2 0.8 0.2 1"/>'
-        f'<animate attributeName="opacity" values="0.8;0" dur="2s" begin="{t0 + 2.1:.2f}s" repeatCount="indefinite"/></circle>'
-    )
-    anchor = "end" if px > x + w * 0.7 else "start"
-    lx = px - 10 if anchor == "end" else px + 10
-    g.append(rise(text(lx, py + 4, f"peak · {weeks[peak]}/wk", ACC, 11, anchor=anchor), t0 + 2.1, dy=4))
-    return "".join(g), sum(v for _, v in days)
-
-
-def typed_line(x, y, s, size, begin, cps=28):
+def typed_line(x, y, s, size, begin, cps=30):
     n = len(s)
     dur = n / cps
     w = n * size * CH
@@ -414,111 +277,231 @@ def typed_line(x, y, s, size, begin, cps=28):
         f'<animate attributeName="width" begin="{begin:.2f}s" dur="{dur:.2f}s" calcMode="discrete" keyTimes="{kt}" values="{vals}" fill="freeze"/>'
         f'</rect></clipPath>'
         f'<text x="{x}" y="{y}" fill="{TEXT}" font-size="{size}" xml:space="preserve" clip-path="url(#tp)">{html.escape(s)}</text>'
-        f'<rect x="{x}" y="{y-size+2}" width="{size*CH*0.9:.1f}" height="{size}" fill="{ACC}" opacity="0">'
+        f'<rect x="{x}" y="{y-size+2}" width="{size*CH*0.9:.1f}" height="{size}" fill="{EMBER}" opacity="0">'
         f'<animate attributeName="x" begin="{begin:.2f}s" dur="{dur:.2f}s" calcMode="discrete" keyTimes="{kt}" '
         f'values="{";".join(f"{x + k*size*CH:.1f}" for k in range(n + 1))}" fill="freeze"/>'
         f'<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1s" begin="{begin:.2f}s" repeatCount="indefinite"/></rect>'
     )
 
 
+# ---------------------------------------------------------------- left ASCII emblem
+
+def ascii_emblem(cx, top_y, fs=9.5, begin=0.25):
+    """Monochrome shaded 3D ribbon/HM-inspired ASCII art card for the left terminal column."""
+    rows = [
+        "    ..::::---====+++****###",
+        "   ::---===+++***####@@@@@@",
+        "  :--==+++***###@@@%%%#**++",
+        "  -==++***##@@@%%##*+==-::.",
+        "  =+**###@@@%%#*+=-::..    ",
+        "  +*###@@@%%#*+=::.        ",
+        "  *##@@@%%%##*+==--::..    ",
+        "  ##@@@%%%####***+++==--::.",
+        "  #@@@%%%###*****+++===---:",
+        "  @@@%%%###*++===++***####@",
+        "  @@%%%##*+=-::..::-=+*###@",
+        "  @%%%#*+=-:.       .:-+*#@",
+        "  %%%#*+=:.     ..::-=+*##@",
+        "  %%#*+=-::..::-==++***##@@",
+        "  %#*++===--===+++***###@@@",
+        "  #*+++======+++***###@@@%*",
+        "   +++====++++***###@@@%#+-",
+        "    .::---==+++**##@@%#=-. ",
+    ]
+    cw = fs * CH
+    lh = fs * 1.18
+    total_w = len(rows[0]) * cw
+    x0 = cx - total_w / 2
+    out = [f'<g font-size="{fs}" font-family="{MONO}">']
+    for r, line in enumerate(rows):
+        body = line.rstrip()
+        if not body.strip():
+            continue
+        lead = len(body) - len(body.lstrip())
+        trimmed = body.lstrip()
+        # Subtle vertical monochrome shade gradient matching the reference terminal card
+        shade = 0.96 - (r / len(rows)) * 0.22
+        c_val = int(235 * shade)
+        color = f"rgb({c_val},{c_val},{c_val})"
+        ry = top_y + (r + 1) * lh
+        start = begin + r * 0.03
+        out.append(
+            f'<g opacity="0"><text x="{x0 + lead * cw:.1f}" y="{ry:.1f}" fill="{color}" '
+            f'xml:space="preserve">{html.escape(trimmed)}</text>'
+            f'<animate attributeName="opacity" to="1" begin="{start:.2f}s" dur="0.35s" fill="freeze"/></g>'
+        )
+    out.append("</g>")
+    return "".join(out)
+
+
+def tech_strip(x, y):
+    """Row of 6 crisp minimal monochrome stack glyphs (TS, React, Go, Java, DB, Git)."""
+    glyphs = [
+        # TypeScript box
+        '<rect x="1" y="1" width="12" height="12" rx="2" fill="none" stroke="{c}" stroke-width="1.2"/>'
+        '<text x="7" y="10.2" font-size="6.4" font-weight="700" fill="{c}" text-anchor="middle" font-family="sans-serif">TS</text>',
+        # React atom
+        '<circle cx="7" cy="7" r="1.4" fill="{c}"/>'
+        '<ellipse cx="7" cy="7" rx="6" ry="2.4" fill="none" stroke="{c}" stroke-width="1"/>'
+        '<ellipse cx="7" cy="7" rx="6" ry="2.4" transform="rotate(60 7 7)" fill="none" stroke="{c}" stroke-width="1"/>'
+        '<ellipse cx="7" cy="7" rx="6" ry="2.4" transform="rotate(-60 7 7)" fill="none" stroke="{c}" stroke-width="1"/>',
+        # Terminal / Backend
+        '<rect x="1" y="2" width="12" height="10" rx="1.8" fill="none" stroke="{c}" stroke-width="1.2"/>'
+        '<path d="M3.8 5.2 L6 7 L3.8 8.8 M7.2 8.8 H10.2" fill="none" stroke="{c}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>',
+        # Database layers
+        '<ellipse cx="7" cy="3.5" rx="4.8" ry="1.8" fill="none" stroke="{c}" stroke-width="1.1"/>'
+        '<path d="M2.2 3.5 V7 C2.2 8 4.4 8.8 7 8.8 C9.6 8.8 11.8 8 11.8 7 V3.5 M2.2 7 V10.5 C2.2 11.5 4.4 12.3 7 12.3 C9.6 12.3 11.8 11.5 11.8 10.5 V7" fill="none" stroke="{c}" stroke-width="1.1"/>',
+        # Git branch
+        '<circle cx="4" cy="3.5" r="1.4" fill="none" stroke="{c}" stroke-width="1.2"/>'
+        '<circle cx="4" cy="10.5" r="1.4" fill="none" stroke="{c}" stroke-width="1.2"/>'
+        '<circle cx="10" cy="5.5" r="1.4" fill="none" stroke="{c}" stroke-width="1.2"/>'
+        '<path d="M4 4.9 V9.1 M10 6.9 C10 8.8 7.2 9.4 5.3 10" fill="none" stroke="{c}" stroke-width="1.2"/>',
+        # Go / Cloud hexagon
+        '<path d="M7 1.2 L12.2 4.1 V9.9 L7 12.8 L1.8 9.9 V4.1 Z" fill="none" stroke="{c}" stroke-width="1.15"/>'
+        '<circle cx="7" cy="7" r="1.8" fill="none" stroke="{c}" stroke-width="1.15"/>',
+    ]
+    out = []
+    for i, g in enumerate(glyphs):
+        out.append(f'<g transform="translate({x + i * 24:.1f} {y:.1f})">{g.format(c=MUTED)}</g>')
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- hero terminal
+
 def hero(days, narrow=False):
-    """One terminal window: name + rippling surface, about + timeline, and a prompt."""
+    total = sum(v for _, v in days)
     if narrow:
         w = 720
-        L = dict(
-            panel=(24, 64, 672, 752),
-            name=(360, 104),
-            art=(60, 116, 90, 26, 9.5),
-            stack=(360, 404),
-            div=("h", 428),
-            about=(48, 462),
-            chart=(48, 606, 624, 150),
-            chart_head=590,
-            foot=780,
-            prompt=864,
+        px, py, pw, ph = 20, 56, 680, 520
+        wave_w, wave_h = 620, 112
+        wave_x, wave_y = px + 30, 422
+        prompt_y = 594
+        h = 668
+    else:
+        w = 1060
+        px, py, pw, ph = 20, 56, 1020, 294
+        wave_w, wave_h = 584, 112
+        wave_x, wave_y = 420, 186
+        prompt_y = 368
+        h = 440
+
+    wave_inner = fetch_timeline_wave(wave_w, wave_h, days)
+
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" font-family="{MONO}">',
+        f'<rect x="0.5" y="0.5" width="{w-1}" height="{h-1}" rx="12" fill="{OUTER_BG}" stroke="{BORDER}"/>',
+    ]
+    # Window chrome (subtle monochrome mac dots + centered path)
+    for i in range(3):
+        out.append(f'<circle cx="{26 + i * 22}" cy="24" r="6" fill="#2d333b"/>')
+    out.append(text(w / 2, 28.5, f"~/{USER}", DIM, 13, anchor="middle"))
+
+    # Inner fieldset frame
+    out.append(f'<rect x="{px+0.5}" y="{py+0.5}" width="{pw-1}" height="{ph-1}" rx="8" fill="{PANEL_BG}" stroke="{BORDER}"/>')
+    # Legend label cutting cleanly across top-left border
+    legend_text = IDENTITY["name"]
+    legend_w = len(legend_text) * 13 * CH + 18
+    out.append(f'<rect x="{px + 18}" y="{py - 2}" width="{legend_w:.1f}" height="5" fill="{OUTER_BG}"/>')
+    out.append(text(px + 27, py + 4.5, legend_text, MUTED, 13))
+
+    if narrow:
+        # Top: ASCII emblem + label + icons
+        out.append(ascii_emblem(w / 2, 74, fs=9.2, begin=0.2))
+        out.append(rise(text(px + 30, 290, IDENTITY["art_label"], WHITE, 12.5, 600), 0.7))
+        out.append(rise(tech_strip(px + 30, 300), 0.85))
+        # Divider
+        out.append(f'<line x1="{px+24}" y1="326" x2="{px+pw-24}" y2="326" stroke="{BORDER_SUBTLE}"/>')
+        # About
+        out.append(rise(text(px + 30, 352, "About", WHITE, 14, 700), 0.4))
+        for i, line in enumerate(IDENTITY["about"][:2]):
+            out.append(rise(text(px + 30, 374 + i * 20, html.escape(line), TEXT, 12.5), 0.52 + i * 0.1))
+        # Timeline header
+        out.append(
+            rise(
+                text(wave_x, 412, "Timeline", WHITE, 14, 700)
+                + text(wave_x + wave_w, 412, f"{total:,} contributions", MUTED, 12.5, anchor="end"),
+                0.7,
+            )
+        )
+        # Side-boxed Timeline wave
+        out.append(
+            f'<rect x="{wave_x-4}" y="{wave_y-4}" width="{wave_w+8}" height="{wave_h+8}" rx="4" fill="{WAVE_BG}" stroke="{BORDER}"/>'
+        )
+        out.append(
+            f'<svg x="{wave_x}" y="{wave_y}" width="{wave_w}" height="{wave_h}" viewBox="0 0 {wave_w} {wave_h}" overflow="hidden">{wave_inner}</svg>'
+        )
+        # Captions below Timeline
+        out.append(
+            rise(
+                text(wave_x, wave_y + wave_h + 22, "drawn by Timeline &#8599;", DIM, 11.5)
+                + text(wave_x + wave_w, wave_y + wave_h + 22, IDENTITY["caption_right"], DIM, 11.5, anchor="end"),
+                1.0,
+            )
         )
     else:
-        w = 1128
-        L = dict(
-            panel=(24, 64, 1080, 376),
-            name=(272, 108),
-            art=(50, 122, 80, 27, 9.2),
-            stack=(272, 414),
-            div=("v", 528),
-            about=(568, 108),
-            chart=(568, 262, 512, 132),
-            chart_head=244,
-            foot=416,
-            prompt=478,
+        # Left column: ASCII emblem + label + icons
+        left_cx = 198
+        out.append(ascii_emblem(left_cx, 76, fs=9.3, begin=0.2))
+        out.append(rise(text(58, 304, IDENTITY["art_label"], WHITE, 12, 600), 0.7))
+        out.append(rise(tech_strip(58, 314), 0.85))
+        # Vertical divider
+        out.append(f'<line x1="382" y1="{py+26}" x2="382" y2="{py+ph-26}" stroke="{BORDER_SUBTLE}"/>')
+        # Right column: About
+        rx = wave_x
+        out.append(rise(text(rx, 92, "About", WHITE, 15, 700), 0.35))
+        for i, line in enumerate(IDENTITY["about"]):
+            out.append(rise(text(rx, 116 + i * 20, html.escape(line), TEXT, 13), 0.45 + i * 0.1))
+        # Right column: Timeline header
+        out.append(
+            rise(
+                text(rx, 174, "Timeline", WHITE, 15, 700)
+                + text(rx + wave_w, 174, f"{total:,} contributions", MUTED, 13, anchor="end"),
+                0.7,
+            )
         )
-    px_, py_, pw, ph = L["panel"]
-    h = L["prompt"] + 52
-    art_defs, art = ascii_wave(*L["art"], 0.3)
-    out = open_svg(w, h, art_defs)
-    out[2] = f'<rect x="0.5" y="0.5" width="{w-1}" height="{h-1}" rx="14" fill="{PANEL}" stroke="{LINE}"/>'
-    # window chrome
-    out.append(f'<path d="M1,44 H{w-1}" stroke="{LINE}"/>')
-    for i, c in enumerate(("#ff5f57", "#febc2e", "#28c840")):
-        out.append(f'<circle cx="{24 + i*20}" cy="22" r="6" fill="{c}" opacity="0.85"/>')
-    out.append(text(w / 2, 27, f"~/{USER}", DIM, 13, anchor="middle"))
-    # inner panel
-    out.append(f'<rect x="{px_+0.5}" y="{py_+0.5}" width="{pw-1}" height="{ph-1}" rx="10" fill="{BG}" stroke="{LINE}"/>')
-    nx, ny = L["name"]
-    out.append(rise(text(nx, ny, IDENTITY["name"], WHITE, 20, 700, "middle"), 0.2))
-    out.append(art)
-    sx, sy = L["stack"]
-    out.append(rise(text(sx, sy, html.escape(IDENTITY["stack"]), DIM, 12, anchor="middle"), 1.3))
-    kind, pos = L["div"]
-    if kind == "v":
-        out.append(f'<line x1="{pos}" y1="{py_+28}" x2="{pos}" y2="{py_+ph-28}" stroke="{LINE}"/>')
-    else:
-        out.append(f'<line x1="{px_+24}" y1="{pos}" x2="{px_+pw-24}" y2="{pos}" stroke="{LINE}"/>')
-    ax, ay = L["about"]
-    cx, cy, cw, chh = L["chart"]
-    out.append(rise(text(ax, ay, "About", WHITE, 15, 700), 0.5))
-    for i, line in enumerate(IDENTITY["about"]):
-        out.append(rise(text(ax, ay + 32 + i * 26, html.escape(line), TEXT, 14), 0.65 + i * 0.12))
-    if kind == "v":
-        out.append(f'<line x1="{ax}" y1="{ay + 108}" x2="{cx+cw}" y2="{ay + 108}" stroke="{LINE}"/>')
-    chart, total = timeline(cx, cy, cw, chh, days, 1.1)
-    out.append(
-        rise(
-            text(cx, L["chart_head"], "Contributions", WHITE, 15, 700)
-            + text(cx + cw, L["chart_head"], f"{total:,} this year", DIM, 13, anchor="end"),
-            0.9,
+        # Right-side Timeline box containing the live timeline-readme.vercel.app SVG
+        out.append(
+            f'<rect x="{wave_x-4}" y="{wave_y-4}" width="{wave_w+8}" height="{wave_h+8}" rx="4" fill="{WAVE_BG}" stroke="{BORDER}"/>'
         )
-    )
-    out.append(chart)
-    out.append(
-        rise(
-            text(cx, L["foot"], "52 weeks · square-root scale", MID, 11)
-            + text(cx + cw, L["foot"], "updated every 6h", MID, 11, anchor="end"),
-            1.6,
+        out.append(
+            f'<svg x="{wave_x}" y="{wave_y}" width="{wave_w}" height="{wave_h}" viewBox="0 0 {wave_w} {wave_h}" overflow="hidden">{wave_inner}</svg>'
         )
-    )
-    # prompt bar
-    pr = L["prompt"]
-    out.append(f'<rect x="{px_+0.5}" y="{pr-30.5}" width="{pw-1}" height="44" rx="8" fill="{BG}" stroke="{LINE}"/>')
-    out.append(text(px_ + 22, pr, "&gt;", ACC, 15, 700))
-    out.append(typed_line(px_ + 46, pr, IDENTITY["prompt"], 14, 2.2))
+        # Caption row beneath wave
+        out.append(
+            rise(
+                text(rx, wave_y + wave_h + 24, "drawn by Timeline &#8599;", DIM, 11.5)
+                + text(rx + wave_w, wave_y + wave_h + 24, IDENTITY["caption_right"], DIM, 11.5, anchor="end"),
+                1.0,
+            )
+        )
+
+    # Prompt bar
+    out.append(f'<rect x="{px+0.5}" y="{prompt_y+0.5}" width="{pw-1}" height="42" rx="6" fill="{PANEL_BG}" stroke="{BORDER}"/>')
+    out.append(text(px + 20, prompt_y + 26, "&gt;", TEXT, 14, 700))
+    out.append(typed_line(px + 44, prompt_y + 26, IDENTITY["prompt"], 13.5, 1.3))
+
+    # Footer shortcut line
+    out.append(text(px + 6, prompt_y + 62, "? auto-refreshes every 6h", DIM, 11.5))
+    out.append(text(px + pw - 6, prompt_y + 62, f"github.com/{USER}", DIM, 11.5, anchor="end"))
     out.append("</svg>")
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- link icons
+
 ICONS = {
-    # 20x20 glyphs drawn on a 0..20 grid
     "web": (
-        '<circle cx="10" cy="10" r="8" fill="none" stroke="{c}" stroke-width="1.5"/>'
-        '<ellipse cx="10" cy="10" rx="3.6" ry="8" fill="none" stroke="{c}" stroke-width="1.5"/>'
-        '<path d="M2.5 7.5 H17.5 M2.5 12.5 H17.5" stroke="{c}" stroke-width="1.5"/>'
+        '<circle cx="10" cy="10" r="7.8" fill="none" stroke="{c}" stroke-width="1.4"/>'
+        '<ellipse cx="10" cy="10" rx="3.4" ry="7.8" fill="none" stroke="{c}" stroke-width="1.4"/>'
+        '<path d="M2.6 7.5 H17.4 M2.6 12.5 H17.4" stroke="{c}" stroke-width="1.4"/>'
     ),
     "linkedin": (
-        '<text x="10" y="15" fill="{c}" font-size="15" font-weight="700" text-anchor="middle" '
+        '<text x="10" y="15" fill="{c}" font-size="14.5" font-weight="700" text-anchor="middle" '
         'font-family="-apple-system,Helvetica,Arial,sans-serif">in</text>'
     ),
     "mail": (
-        '<rect x="2" y="4" width="16" height="12" rx="2" fill="none" stroke="{c}" stroke-width="1.5"/>'
-        '<path d="M2.8 5.2 L10 11 L17.2 5.2" fill="none" stroke="{c}" stroke-width="1.5" '
+        '<rect x="2" y="4" width="16" height="12" rx="2" fill="none" stroke="{c}" stroke-width="1.4"/>'
+        '<path d="M2.8 5.2 L10 11 L17.2 5.2" fill="none" stroke="{c}" stroke-width="1.4" '
         'stroke-linecap="round" stroke-linejoin="round"/>'
     ),
     "github": (
@@ -534,25 +517,26 @@ ICONS = {
 
 
 def icon_button(kind, delay):
-    s = 52
+    s = 46
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">'
-        f'<rect x="0.5" y="0.5" width="{s-1}" height="{s-1}" rx="10" fill="{PANEL}" stroke="{LINE}"/>'
-        f'<g opacity="0" transform="translate(16 20)">{ICONS[kind].format(c=TEXT)}'
-        f'<animate attributeName="opacity" to="1" begin="{delay:.2f}s" dur="0.5s" fill="freeze"/>'
-        f'<animateTransform attributeName="transform" type="translate" to="16 16" begin="{delay:.2f}s" dur="0.6s" '
+        f'<rect x="0.5" y="0.5" width="{s-1}" height="{s-1}" rx="8" fill="{OUTER_BG}" stroke="{BORDER}"/>'
+        f'<g opacity="0" transform="translate(13 17)">{ICONS[kind].format(c=TEXT)}'
+        f'<animate attributeName="opacity" to="1" begin="{delay:.2f}s" dur="0.45s" fill="freeze"/>'
+        f'<animateTransform attributeName="transform" type="translate" to="13 13" begin="{delay:.2f}s" dur="0.55s" '
         f'fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.2 0.8 0.2 1"/></g></svg>'
     )
 
 
-# ---------------------------------------------------------------- stat cards
+# ---------------------------------------------------------------- ember stat cards
 
-def card(x, y, w, h, title, idx, t0):
+def card_shell(x, y, w, h, title, idx, icon_svg, t0):
     return (
-        f'<rect x="{x+0.5}" y="{y+0.5}" width="{w-1}" height="{h-1}" rx="8" fill="{PANEL}" stroke="{LINE}"/>'
+        f'<rect x="{x+0.5}" y="{y+0.5}" width="{w-1}" height="{h-1}" rx="10" fill="{OUTER_BG}" stroke="{BORDER}"/>'
         + rise(
-            text(x + 20, y + 30, title, DIM, 11, extra=' letter-spacing="2"')
-            + text(x + w - 20, y + 30, f"0{idx}", MID, 11, anchor="end"),
+            f'<g transform="translate({x+22:.1f} {y+20:.1f})">{icon_svg}</g>'
+            + text(x + 42, y + 31, title, MUTED, 11.5, extra=' letter-spacing="1.6"')
+            + text(x + w - 22, y + 31, f"0{idx}", DIM, 11, anchor="end"),
             t0,
             dy=4,
         )
@@ -560,9 +544,8 @@ def card(x, y, w, h, title, idx, t0):
 
 
 def odometer(x, y, number, size, t0, uid, color=WHITE):
-    """Each digit rolls up through 0-9 a couple of times before landing."""
     s = f"{number:,}"
-    cw, lh = size * 0.62, size * 1.1
+    cw, lh = size * 0.62, size * 1.12
     g = [
         f'<clipPath id="{uid}"><rect x="{x-2}" y="{y-size*0.95:.1f}" width="{len(s)*cw+6:.1f}" height="{size*1.08:.1f}"/></clipPath>',
         f'<g clip-path="url(#{uid})" font-size="{size}" font-weight="700" fill="{color}">',
@@ -579,45 +562,71 @@ def odometer(x, y, number, size, t0, uid, color=WHITE):
         g.append(
             f'<g transform="translate(0 0)">{col}'
             f'<animateTransform attributeName="transform" type="translate" from="0 0" to="0 {end:.1f}" '
-            f'begin="{t0 + i*0.08:.2f}s" dur="{1.6 + i*0.12:.2f}s" fill="freeze" calcMode="spline" '
+            f'begin="{t0 + i*0.08:.2f}s" dur="{1.4 + i*0.12:.2f}s" fill="freeze" calcMode="spline" '
             f'keyTimes="0;1" keySplines="0.15 0.6 0.1 1"/></g>'
         )
     g.append("</g>")
     return "".join(g)
 
 
-def bars(x, y, w, h, values, t0, color=ACC):
-    top = max(values) or 1
-    bw = w / len(values)
-    g = []
-    for i, v in enumerate(values):
-        bh = max(v / top * h, 2)
-        fill = color if v == top else ("#2f4b55" if v else LINE)
-        b = t0 + i * 0.025
-        g.append(
-            f'<rect x="{x + i*bw + 1:.1f}" y="{y+h}" width="{bw-2:.1f}" height="0" rx="1" fill="{fill}">'
-            f'<animate attributeName="height" to="{bh:.1f}" begin="{b:.2f}s" dur="0.6s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.2 0.8 0.2 1"/>'
-            f'<animate attributeName="y" to="{y+h-bh:.1f}" begin="{b:.2f}s" dur="0.6s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.2 0.8 0.2 1"/></rect>'
-        )
-    return "".join(g)
+def pixel_flame(x, y, s=3.6):
+    """Crisp pixel-art ember flame matching the screenshot aesthetic."""
+    art = [
+        "   P   ",
+        "   EO  ",
+        "  EOO  ",
+        " EOPEO ",
+        "EOPPPOE",
+        "EOPPPOE",
+        " EOOOE ",
+        "  EEE  ",
+    ]
+    colors = {"E": EMBER, "O": EMBER_LIGHT, "P": EMBER_PEACH}
+    parts = []
+    for r, row in enumerate(art):
+        for c, ch in enumerate(row):
+            if ch in colors:
+                parts.append(
+                    f'<rect x="{x + c*(s+0.7):.1f}" y="{y + r*(s+0.7):.1f}" width="{s}" height="{s}" fill="{colors[ch]}"/>'
+                )
+    return "".join(parts)
 
 
 def card_contrib(x, y, w, h, days, t0):
     values = [c for _, c in days]
     total = sum(values)
-    tail = days[-364:]
-    weeks = [sum(v for _, v in tail[i:i + 7]) for i in range(0, 364, 7)]
-    g = [card(x, y, w, h, "CONTRIBUTIONS", 1, t0)]
-    g.append(odometer(x + 20, y + 98, total, 52, t0 + 0.2, "od1"))
-    g.append(rise(text(x + 22, y + 124, f"last 365 days · {sum(1 for v in values if v)} active", DIM, 12), t0 + 0.6))
-    g.append(bars(x + 20, y + 150, w - 40, h - 184, weeks, t0 + 0.4))
-    g.append(
-        rise(
-            text(x + 20, y + h - 16, "52 weeks", MID, 10)
-            + text(x + w - 20, y + h - 16, f"peak {max(weeks)}/wk", ACC, 10, anchor="end"),
-            t0 + 1.5,
-        )
+    avg_wk = round(total / 52)
+    tail = days[-182:]  # 26 weeks × 7 days pixel matrix
+    nz = sorted(c for _, c in tail if c) or [1]
+    q1, q2, q3 = (nz[int(len(nz) * f)] for f in (0.25, 0.55, 0.85))
+    icon = (
+        '<rect x="0" y="1" width="12" height="12" rx="1.5" fill="none" stroke="#8b949e" stroke-width="1.2"/>'
+        '<path d="M4 1 V13 M8 1 V13 M0 5 H12 M0 9 H12" stroke="#8b949e" stroke-width="0.9"/>'
     )
+    g = [card_shell(x, y, w, h, "CONTRIBUTIONS", 1, icon, t0)]
+    g.append(odometer(x + 22, y + 92, total, 44, t0 + 0.2, "od1"))
+    g.append(rise(text(x + 24, y + 116, f"{avg_wk} A WEEK &#183; {sum(1 for v in values if v)} ACTIVE DAYS", DIM, 10.5), t0 + 0.55))
+
+    # Pixel matrix grid
+    cols, rows = 26, 7
+    gap = 2.6
+    cw = (w - 44 - (cols - 1) * gap) / cols
+    grid_y = y + 136
+    for k, (_, c) in enumerate(tail):
+        col, row = divmod(k, rows)
+        fill = (
+            EMBER_CELL if c == 0
+            else EMBER_DARK if c < q1
+            else EMBER_MID if c < q2
+            else EMBER if c < q3
+            else EMBER_LIGHT
+        )
+        b = t0 + 0.35 + col * 0.025 + row * 0.01
+        g.append(
+            f'<rect x="{x + 22 + col*(cw+gap):.1f}" y="{grid_y + row*(cw+gap):.1f}" width="{cw:.1f}" height="{cw:.1f}" rx="1.2" fill="{fill}" opacity="0">'
+            f'<animate attributeName="opacity" to="1" begin="{b:.2f}s" dur="0.25s" fill="freeze"/></rect>'
+        )
+    g.append(rise(text(x + 22, y + h - 18, "26 WEEKS", DIM, 10) + text(x + w - 22, y + h - 18, f"PEAK {max(sum(v for _, v in days[-364:][i:i+7]) for i in range(0, 364, 7))}/WK", EMBER_LIGHT, 10, anchor="end"), t0 + 1.2))
     return "".join(g)
 
 
@@ -628,27 +637,29 @@ def card_langs(x, y, w, h, repo_list, lang_totals, t0):
     if other:
         top.append(("other", other))
     total = sum(v for _, v in top) or 1
-    colors = [ACC, ACC2, ACC3, "#4b5a6b", "#2a3441"]
-    g = [card(x, y, w, h, "LANGUAGES", 2, t0)]
-    cx, cy, r = x + 92, y + 20 + h / 2, 58
+    icon = (
+        '<path d="M4.5 3 L1 7 L4.5 11 M9.5 3 L13 7 L9.5 11" fill="none" stroke="#8b949e" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+    g = [card_shell(x, y, w, h, "LANGUAGES", 2, icon, t0)]
+    cx, cy, r = x + 84, y + 132, 48
     circ = 2 * math.pi * r
-    g.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{LINE}" stroke-width="14"/>')
+    g.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{EMBER_CELL}" stroke-width="11"/>')
     start = 0.0
-    for i, ((name, c), col) in enumerate(zip(top, colors)):
+    for i, ((name, c), col) in enumerate(zip(top, LANG_COLORS)):
         seg = circ * c / total
-        b = t0 + 0.3 + i * 0.25
+        b = t0 + 0.3 + i * 0.2
         g.append(
-            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{col}" stroke-width="14" '
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{col}" stroke-width="11" '
             f'stroke-dasharray="0 {circ:.1f}" stroke-dashoffset="{-start:.1f}" transform="rotate(-90 {cx} {cy})">'
-            f'<animate attributeName="stroke-dasharray" to="{max(seg-3,1):.1f} {circ:.1f}" begin="{b:.2f}s" dur="0.5s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.3 0.7 0.3 1"/></circle>'
+            f'<animate attributeName="stroke-dasharray" to="{max(seg-2.5,1):.1f} {circ:.1f}" begin="{b:.2f}s" dur="0.45s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.3 0.7 0.3 1"/></circle>'
         )
         start += seg
-        ly = y + 92 + i * 28
+        ly = y + 86 + i * 24
         g.append(
             rise(
-                f'<rect x="{x+182}" y="{ly-9}" width="9" height="9" rx="2" fill="{col}"/>'
-                + text(x + 198, ly, html.escape(name), TEXT if i == 0 else DIM, 13, 700 if i == 0 else None)
-                + text(x + w - 20, ly, f"{100*c/total:.0f}%", TEXT if i == 0 else DIM, 13, anchor="end"),
+                f'<rect x="{x+156}" y="{ly-8}" width="8" height="8" rx="1.5" fill="{col}"/>'
+                + text(x + 172, ly, html.escape(name), WHITE if i == 0 else MUTED, 12, 700 if i == 0 else None)
+                + text(x + w - 22, ly, f"{100*c/total:.0f}%", WHITE if i == 0 else MUTED, 12, anchor="end"),
                 b,
             )
         )
@@ -656,66 +667,63 @@ def card_langs(x, y, w, h, repo_list, lang_totals, t0):
         lead = top[0]
         g.append(
             rise(
-                text(cx, cy + 2, f"{100*lead[1]/total:.0f}%", WHITE, 22, 700, "middle")
-                + text(cx, cy + 20, html.escape(lead[0].lower()), DIM, 11, anchor="middle"),
-                t0 + 1.2,
+                text(cx, cy + 2, f"{100*lead[1]/total:.0f}%", WHITE, 19, 700, "middle")
+                + text(cx, cy + 18, html.escape(lead[0].lower()), MUTED, 9.5, anchor="middle"),
+                t0 + 1.0,
             )
         )
-    g.append(rise(text(x + 20, y + h - 16, f"{len(repo_list)} public repos", MID, 10), t0 + 1.5))
+    g.append(rise(text(x + 22, y + h - 18, f"{len(repo_list)} PUBLIC REPOS", DIM, 10), t0 + 1.2))
     return "".join(g)
 
 
 def card_streak(x, y, w, h, days, t0):
     values = [c for _, c in days]
     now, best = current_streak(values), longest_streak(values)
-    g = [card(x, y, w, h, "STREAK", 3, t0)]
-    g.append(odometer(x + 20, y + 98, now, 52, t0 + 0.3, "od3"))
-    nx = x + 24 + len(str(now)) * 52 * 0.62
-    unit = "day" if now == 1 else "days"
-    g.append(rise(text(nx, y + 98, unit, DIM, 16), t0 + 1.0))
-    g.append(rise(text(x + 22, y + 124, f"current · longest {best}d · best day {max(values)}", DIM, 12), t0 + 0.7))
-    # last 16 weeks (26 on narrow wide card) as a heatmap, filling in column by column
-    weeks = 26 if w > 500 else 16
-    tail = days[-weeks * 7:]
-    nz = sorted(c for _, c in tail if c) or [1]
-    q1, q2, q3 = (nz[int(len(nz) * f)] for f in (0.25, 0.5, 0.75))
-    gap = (w - 40) / weeks
-    cell = min(gap - 3, (h - 184) / 7 - 3)
-    for k, (_, c) in enumerate(tail):
-        col, row = divmod(k, 7)
-        fill = LINE if c == 0 else "#1f3d44" if c < q1 else "#2f6b6b" if c < q2 else "#44b3a3" if c < q3 else ACC
-        b = t0 + 0.5 + col * 0.05 + row * 0.015
-        g.append(
-            f'<rect x="{x + 20 + col*gap:.1f}" y="{y + 148 + row*(cell+3):.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="2" fill="{fill}" opacity="0">'
-            f'<animate attributeName="opacity" to="1" begin="{b:.2f}s" dur="0.3s" fill="freeze"/></rect>'
-        )
-    g.append(
-        rise(
-            text(x + 20, y + h - 16, f"{weeks} weeks", MID, 10)
-            + text(x + w - 20, y + h - 16, "less ▪ more", MID, 10, anchor="end"),
-            t0 + 1.5,
-        )
+    unit = "DAY" if now == 1 else "DAYS"
+    icon = (
+        '<path d="M6.5 1 C6.5 1 11 4.8 11 8.2 C11 10.9 8.9 13 6.5 13 C4.1 13 2 10.9 2 8.2 C2 6.3 3.4 4.5 4.2 3.8 C4.2 5.4 5.2 6 5.2 6 C5.2 6 6.5 3.6 6.5 1 Z" fill="none" stroke="#8b949e" stroke-width="1.2" stroke-linejoin="round"/>'
     )
+    g = [card_shell(x, y, w, h, "STREAK", 3, icon, t0)]
+    g.append(odometer(x + 22, y + 92, now, 44, t0 + 0.3, "od3"))
+    nx = x + 28 + len(str(now)) * 44 * 0.62
+    g.append(rise(text(nx, y + 92, unit, MUTED, 14), t0 + 0.85))
+    g.append(rise(pixel_flame(x + w - 58, y + 58, s=3.6), t0 + 0.7))
+    g.append(rise(text(x + 24, y + 118, "CURRENT STREAK", DIM, 10.5), t0 + 0.65))
+    g.append(rise(text(x + 24, y + 136, f"LONGEST {best}D &#183; BEST DAY {max(values)}", MUTED, 10.5), t0 + 0.75))
+
+    # Horizontal 28-day pixel streak strip echoing the screenshot's bottom bar
+    strip = days[-28:]
+    gap = 3
+    bw = (w - 44 - (len(strip) - 1) * gap) / len(strip)
+    by = y + h - 54
+    for i, (_, c) in enumerate(strip):
+        fill = EMBER_CELL if c == 0 else EMBER_DARK if c < 3 else EMBER_MID if c < 10 else EMBER
+        b = t0 + 0.6 + i * 0.025
+        g.append(
+            f'<rect x="{x + 22 + i*(bw+gap):.1f}" y="{by:.1f}" width="{bw:.1f}" height="14" rx="1.5" fill="{fill}" opacity="0">'
+            f'<animate attributeName="opacity" to="1" begin="{b:.2f}s" dur="0.25s" fill="freeze"/></rect>'
+        )
+    g.append(rise(text(x + 22, y + h - 18, "LAST 28 DAYS", DIM, 10) + text(x + w - 22, y + h - 18, "LESS &#9642; MORE", DIM, 10, anchor="end"), t0 + 1.25))
     return "".join(g)
 
 
 def stats(days, repo_list, lang_totals, narrow=False):
     if narrow:
-        w, gap = 720, 16
-        hs = (300, 250, 300)
-        h = sum(hs) + gap * 4
-        out = open_svg(w, h)
+        w, gap = 720, 14
+        ch = 248
+        h = ch * 3 + gap * 4
+        out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" font-family="{MONO}">']
         cw = w - 2 * gap
-        out.append(card_contrib(gap, gap, cw, hs[0], days, 0.2))
-        out.append(card_langs(gap, gap * 2 + hs[0], cw, hs[1], repo_list, lang_totals, 0.5))
-        out.append(card_streak(gap, gap * 3 + hs[0] + hs[1], cw, hs[2], days, 0.8))
+        out.append(card_contrib(gap, gap, cw, ch, days, 0.15))
+        out.append(card_langs(gap, gap * 2 + ch, cw, ch, repo_list, lang_totals, 0.35))
+        out.append(card_streak(gap, gap * 3 + ch * 2, cw, ch, days, 0.55))
     else:
-        w, h, gap = 1128, 330, 16
-        out = open_svg(w, h)
-        cw = (w - gap * 4) / 3
-        out.append(card_contrib(gap, gap, cw, h - 2 * gap, days, 0.2))
-        out.append(card_langs(gap * 2 + cw, gap, cw, h - 2 * gap, repo_list, lang_totals, 0.5))
-        out.append(card_streak(gap * 3 + cw * 2, gap, cw, h - 2 * gap, days, 0.8))
+        w, h, gap = 1060, 248, 16
+        out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" font-family="{MONO}">']
+        cw = (w - gap * 2) / 3
+        out.append(card_contrib(0, 0, cw, h, days, 0.15))
+        out.append(card_langs(cw + gap, 0, cw, h, repo_list, lang_totals, 0.35))
+        out.append(card_streak((cw + gap) * 2, 0, cw, h, days, 0.55))
     out.append("</svg>")
     return "\n".join(out)
 
@@ -727,7 +735,7 @@ def ascii_safe(svg):
 def build_readme(repo_count, ver):
     updated = dt.datetime.now(dt.timezone.utc).strftime("%b %d, %Y · %H:%M UTC")
     icon_lines = "\n".join(
-        f'  <a href="{url}"><img src="icons/{kind}.svg?v={ver}" width="52" alt="{label}" /></a>'
+        f'  <a href="{url}"><img src="icons/{kind}.svg?v={ver}" width="46" alt="{label}" /></a>'
         for kind, url, label in LINKS
     )
     rows = []
@@ -738,14 +746,16 @@ def build_readme(repo_count, ver):
         rows.append(f"| **{title}** | {desc} | `{stack}` | {links} |")
     table = "\n".join(rows)
     return (
+        '<a href="https://timeline-readme.vercel.app">\n'
         "<picture>\n"
         f'  <source media="(max-width: 700px)" srcset="hero.svg?v={ver}" />\n'
-        f'  <img src="hero-wide.svg?v={ver}" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. A rippling ASCII surface plot sits beside a chart of weekly GitHub contributions." />\n'
-        "</picture>\n\n"
+        f'  <img src="hero-wide.svg?v={ver}" width="100%" alt="Heshan Menikge: Full-stack developer from Kandy, Sri Lanka, BSc (Hons) Information Technology at SLIIT. Contributions wave drawn by Timeline sits beside About in a dark terminal window." />\n'
+        "</picture>\n"
+        "</a>\n\n"
         f'<a href="https://github.com/{USER}?tab=repositories">\n'
         "<picture>\n"
         f'  <source media="(max-width: 700px)" srcset="stats.svg?v={ver}" />\n'
-        f'  <img src="stats-wide.svg?v={ver}" width="100%" alt="Contributions in the last year, top languages across public repos, and current streak" />\n'
+        f'  <img src="stats-wide.svg?v={ver}" width="100%" alt="GitHub contributions, top languages, and current streak" />\n'
         "</picture>\n"
         "</a>\n\n"
         '<p align="center">\n'
@@ -775,9 +785,9 @@ def main():
     (ROOT / "stats.svg").write_text(ascii_safe(stats(days, rl, lang_totals, narrow=True)), encoding="utf-8")
     (ROOT / "icons").mkdir(exist_ok=True)
     for i, (kind, _, _) in enumerate(LINKS):
-        (ROOT / "icons" / f"{kind}.svg").write_text(icon_button(kind, 0.3 + i * 0.12), encoding="utf-8")
+        (ROOT / "icons" / f"{kind}.svg").write_text(icon_button(kind, 0.25 + i * 0.1), encoding="utf-8")
     (ROOT / "README.md").write_text(build_readme(len(rl), ver), encoding="utf-8")
-    print(f"ok: {len(days)} days, {sum(c for _, c in days)} contributions, {len(rl)} repos, langs={list(lang_totals.keys())}")
+    print(f"ok: {len(days)} days, {sum(c for _, c in days)} contributions, {len(rl)} repos")
 
 
 if __name__ == "__main__":
